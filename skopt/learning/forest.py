@@ -2,6 +2,17 @@ import numpy as np
 from sklearn.ensemble import RandomForestRegressor as _sk_RandomForestRegressor
 from sklearn.ensemble import ExtraTreesRegressor as _sk_ExtraTreesRegressor
 
+#: Impurity criteria whose node impurity is the variance of `y` in that node.
+#: `_return_std` reads `tree_.impurity` and interprets it as a variance, so
+#: only these criteria may be used together with ``predict(return_std=True)``.
+#:
+#: "friedman_mse" is accepted for backwards compatibility: it differs from
+#: "squared_error" only in how the *split improvement* is scored, never in the
+#: node impurity itself. scikit-learn >= 1.9 deprecates it for forests and
+#: rewrites it to "squared_error" inside ``__init__`` (removal in 1.11), so on
+#: recent versions ``self.criterion`` will never read back as "friedman_mse".
+VARIANCE_CRITERIA = ("squared_error", "friedman_mse")
+
 
 def _return_std(X, trees, predictions, min_variance):
     """
@@ -27,7 +38,7 @@ def _return_std(X, trees, predictions, min_variance):
     -------
     std : array-like, shape=(n_samples,)
         Standard deviation of `y` at `X`. If criterion
-        is set to "friendman_mse", then `std[i] ~= std(y | X[i])`.
+        is set to "squared_error", then `std[i] ~= std(y | X[i])`.
 
     """
     # This derives std(y | x) as described in 4.3.2 of arXiv:1211.0906
@@ -61,20 +72,19 @@ class RandomForestRegressor(_sk_RandomForestRegressor):
     n_estimators : integer, optional (default=10)
         The number of trees in the forest.
 
-    criterion : string, optional (default="friendman_mse")
-        The function to measure the quality of a split. Supported criteria
-        are "friendman_mse" for the mean squared error, which is equal to variance
-        reduction as feature selection criterion, and "mae" for the mean
-        absolute error.
+    criterion : string, optional (default="squared_error")
+        The function to measure the quality of a split. Supported
+        criteria are "squared_error" for the mean squared error, which
+        is equal to variance reduction as feature selection criterion,
+        and "absolute_error" for the mean absolute error.
 
-    max_features : int, float, string or None, optional (default="auto")
+    max_features : int, float, string or None, optional (default=1.0)
         The number of features to consider when looking for the best split:
 
         - If int, then consider `max_features` features at each split.
         - If float, then `max_features` is a percentage and
           `int(max_features * n_features)` features are considered at each
           split.
-        - If "auto", then `max_features=n_features`.
         - If "sqrt", then `max_features=sqrt(n_features)`.
         - If "log2", then `max_features=log2(n_features)`.
         - If None, then `max_features=n_features`.
@@ -198,12 +208,12 @@ class RandomForestRegressor(_sk_RandomForestRegressor):
     def __init__(
         self,
         n_estimators=10,
-        criterion="friendman_mse",
+        criterion="squared_error",
         max_depth=None,
         min_samples_split=2,
         min_samples_leaf=1,
         min_weight_fraction_leaf=0.0,
-        max_features="auto",
+        max_features=1.0,
         max_leaf_nodes=None,
         min_impurity_decrease=0.0,
         bootstrap=True,
@@ -241,20 +251,21 @@ class RandomForestRegressor(_sk_RandomForestRegressor):
         Returns
         -------
         predictions : array-like of shape = (n_samples,)
-            Predicted values for X. If criterion is set to "friendman_mse",
+            Predicted values for X. If criterion is set to "squared_error",
             then `predictions[i] ~= mean(y | X[i])`.
 
         std : array-like of shape=(n_samples,)
             Standard deviation of `y` at `X`. If criterion
-            is set to "friendman_mse", then `std[i] ~= std(y | X[i])`.
+            is set to "squared_error", then `std[i] ~= std(y | X[i])`.
 
         """
         mean = super(RandomForestRegressor, self).predict(X)
 
         if return_std:
-            if self.criterion != "friendman_mse":
+            if self.criterion not in VARIANCE_CRITERIA:
                 raise ValueError(
-                    "Expected impurity to be 'mse', got %s instead" % self.criterion
+                    "Expected impurity to be one of %s, got %s instead"
+                    % (", ".join(map(repr, VARIANCE_CRITERIA)), self.criterion)
                 )
             std = _return_std(X, self.estimators_, mean, self.min_variance)
             return mean, std
@@ -270,20 +281,19 @@ class ExtraTreesRegressor(_sk_ExtraTreesRegressor):
     n_estimators : integer, optional (default=10)
         The number of trees in the forest.
 
-    criterion : string, optional (default="friendman_mse")
-        The function to measure the quality of a split. Supported criteria
-        are "friendman_mse" for the mean squared error, which is equal to variance
-        reduction as feature selection criterion, and "mae" for the mean
-        absolute error.
+    criterion : string, optional (default="squared_error")
+        The function to measure the quality of a split. Supported
+        criteria are "squared_error" for the mean squared error, which
+        is equal to variance reduction as feature selection criterion,
+        and "absolute_error" for the mean absolute error.
 
-    max_features : int, float, string or None, optional (default="auto")
+    max_features : int, float, string or None, optional (default=1.0)
         The number of features to consider when looking for the best split:
 
         - If int, then consider `max_features` features at each split.
         - If float, then `max_features` is a percentage and
           `int(max_features * n_features)` features are considered at each
           split.
-        - If "auto", then `max_features=n_features`.
         - If "sqrt", then `max_features=sqrt(n_features)`.
         - If "log2", then `max_features=log2(n_features)`.
         - If None, then `max_features=n_features`.
@@ -407,12 +417,12 @@ class ExtraTreesRegressor(_sk_ExtraTreesRegressor):
     def __init__(
         self,
         n_estimators=10,
-        criterion="friendman_mse",
+        criterion="squared_error",
         max_depth=None,
         min_samples_split=2,
         min_samples_leaf=1,
         min_weight_fraction_leaf=0.0,
-        max_features="auto",
+        max_features=1.0,
         max_leaf_nodes=None,
         min_impurity_decrease=0.0,
         bootstrap=False,
@@ -451,20 +461,20 @@ class ExtraTreesRegressor(_sk_ExtraTreesRegressor):
         Returns
         -------
         predictions : array-like of shape=(n_samples,)
-            Predicted values for X. If criterion is set to "friendman_mse",
+            Predicted values for X. If criterion is set to "squared_error",
             then `predictions[i] ~= mean(y | X[i])`.
 
         std : array-like of shape=(n_samples,)
             Standard deviation of `y` at `X`. If criterion
-            is set to "friendman_mse", then `std[i] ~= std(y | X[i])`.
+            is set to "squared_error", then `std[i] ~= std(y | X[i])`.
         """
         mean = super(ExtraTreesRegressor, self).predict(X)
 
         if return_std:
-            if self.criterion != "friedman_mse":
+            if self.criterion not in VARIANCE_CRITERIA:
                 raise ValueError(
-                    "Expected impurity to be 'friedman_mse', got %s instead"
-                    % self.criterion
+                    "Expected impurity to be one of %s, got %s instead"
+                    % (", ".join(map(repr, VARIANCE_CRITERIA)), self.criterion)
                 )
             std = _return_std(X, self.estimators_, mean, self.min_variance)
             return mean, std
