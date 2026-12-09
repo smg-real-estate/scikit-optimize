@@ -1,0 +1,15 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  annotations:
+    github.com/project-slug: smg-real-estate/scikit-optimize
+  name: scikit-optimize
+  description: Sequential model-based optimization with a SciPy optimize interface.
+  links:
+  - url: https://github.com/smg-real-estate/scikit-optimize
+    title: GitHub Repo
+    icon: github
+spec:
+  type: library
+  lifecycle: production
+  owner: arctic-foxes
